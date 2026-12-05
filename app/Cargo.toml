@@ -163,6 +163,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [target.'cfg(target_os = "android")'.dependencies]
 libc = "0.2"
+ash = "=0.38.0+1.3.281"
 
 # The display link that requests full ProMotion and window refresh rates.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
