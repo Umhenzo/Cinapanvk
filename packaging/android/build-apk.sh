@@ -63,6 +63,9 @@ install -m 0755 "$rust_out/assetc" "$libs/$(pin compiler_library)"
 install -m 0755 "$rust_out/$worker" "$libs/$(pin shaderpack_worker_library)"
 install -m 0644 "$toolchain/sysroot/usr/lib/$triple/libc++_shared.so" "$libs/libc++_shared.so"
 
+# Stage Mesa PanVK and its AdrenoTools Vulkan-loader hooks into the ARM64 APK.
+bash "$here/build-panvk.sh"
+
 # shellcheck source=build-go-helpers.sh
 source "$here/build-go-helpers.sh"
 build_go_helpers
