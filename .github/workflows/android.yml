@@ -71,7 +71,7 @@ jobs:
         run: bash packaging/android/build-apk.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: cinnabar-android-arm64
+          name: cinnapanvk-android-arm64
           path: target/android/*-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 14
