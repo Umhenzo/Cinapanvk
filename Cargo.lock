@@ -2260,6 +2260,7 @@ name = "cinnabar"
 version = "0.2.1"
 dependencies = [
  "acceptance",
+ "ash",
  "actor-animation",
  "anyhow",
  "assets",
