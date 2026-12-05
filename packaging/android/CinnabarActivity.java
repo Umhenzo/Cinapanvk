@@ -1,7 +1,9 @@
 package @APPLICATION_ID@;
 
+import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +22,7 @@ public final class CinnabarActivity extends NativeActivity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         FilePicker.attach(this);
+        showGpuDriverChoice();
         startup = new StartupScreen(this);
         addContentView(startup, new android.view.ViewGroup.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
@@ -33,6 +36,42 @@ public final class CinnabarActivity extends NativeActivity {
         decor.getViewTreeObserver().addOnGlobalLayoutListener(() ->
                 updateKeyboardGeometry(decor, decor.getRootWindowInsets()));
         decor.requestApplyInsets();
+    }
+
+    /** Lets the player choose the bundled experimental PanVK driver or Android's driver. */
+    private void showGpuDriverChoice() {
+        SharedPreferences preferences = getSharedPreferences("graphics", MODE_PRIVATE);
+        gpuDriverChoice = preferences.getString("vulkan_driver", "panvk");
+        if (!"system".equals(gpuDriverChoice)) gpuDriverChoice = "panvk";
+        final String[] choices = {
+                "Mesa PanVK (experimental)",
+                "Android system driver"
+        };
+        final int[] selected = { "system".equals(gpuDriverChoice) ? 1 : 0 };
+        new AlertDialog.Builder(this)
+                .setTitle("Vulkan driver")
+                .setMessage("PanVK is experimental on Mali-G57. If it fails, Cinnabar can fall back to the Android driver.")
+                .setSingleChoiceItems(choices, selected[0], (dialog, which) -> {
+                    selected[0] = which;
+                    gpuDriverChoice = which == 0 ? "panvk" : "system";
+                })
+                .setPositiveButton("Continue", (dialog, which) -> {
+                    preferences.edit().putString("vulkan_driver", gpuDriverChoice).apply();
+                    gpuDriverChoiceReady.countDown();
+                })
+                .setCancelable(false)
+                .show();
+    }
+
+    /** Called by the native startup thread; the Android UI thread remains free to show the dialog. */
+    public String awaitGpuDriverChoice() {
+        try {
+            gpuDriverChoiceReady.await();
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return "system";
+        }
+        return gpuDriverChoice;
     }
 
     @Override protected void onResume() {
