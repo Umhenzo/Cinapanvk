@@ -13,6 +13,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use ash::{Entry, vk};
+use ash::vk::Handle as _;
 use bevy::render::settings::WgpuSettings;
 
 const DRIVER_VERSION: &str = "26.3.1-795ca7ff";
@@ -64,7 +65,6 @@ unsafe extern "C" {
     fn android_get_device_api_level() -> i32;
 }
 
-/// Creates a wgpu Vulkan instance through AdrenoTools' custom-driver path.
 struct LoaderHandles {
     loader: *mut c_void,
     adrenotools: *mut c_void,
@@ -79,6 +79,7 @@ impl Drop for LoaderHandles {
     }
 }
 
+/// Creates a wgpu Vulkan instance through AdrenoTools' custom-driver path.
 pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> {
     let config = CONFIG
         .get()
@@ -190,7 +191,11 @@ pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> 
     let instance_api_version = unsafe { entry.try_enumerate_instance_version() }
         .context("query the PanVK Vulkan API version")?
         .unwrap_or(vk::API_VERSION_1_0);
-    let requested_api_version = instance_api_version.min(vk::API_VERSION_1_3);
+    let requested_api_version = if instance_api_version < vk::API_VERSION_1_1 {
+        vk::API_VERSION_1_0
+    } else {
+        vk::API_VERSION_1_3
+    };
     let app_name = CString::new("Cinnapanvk")?;
     let app_info = vk::ApplicationInfo::default()
         .application_name(&app_name)
@@ -217,10 +222,13 @@ pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> 
 
     let loader_handle_address = handles.loader as usize;
     let adrenotools_handle_address = handles.adrenotools as usize;
+    let instance_handle = raw_instance.handle().as_raw() as usize;
+    let destroy_instance = entry.fp_v1_0().destroy_instance;
     handles.loader = std::ptr::null_mut();
     handles.adrenotools = std::ptr::null_mut();
     let drop_callback: wgpu::hal::DropCallback = Box::new(move || unsafe {
-        // The HAL instance and its Entry are destroyed before this callback.
+        // from_raw delegates instance destruction to this callback when it is present.
+        destroy_instance(vk::Instance::from_raw(instance_handle as _), std::ptr::null());
         libc::dlclose(loader_handle_address as *mut c_void);
         libc::dlclose(adrenotools_handle_address as *mut c_void);
     });
