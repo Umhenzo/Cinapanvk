@@ -10,9 +10,12 @@ import android.os.Bundle;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import java.util.concurrent.CountDownLatch;
 
 /** Hosts the client, whose JSON-UI engine draws every game screen. */
 public final class CinnabarActivity extends NativeActivity {
+    private final CountDownLatch gpuDriverChoiceReady = new CountDownLatch(1);
+    private volatile String gpuDriverChoice = "panvk";
     private volatile int bottomObstruction;
     private StartupScreen startup;
     private volatile boolean startupActive;
