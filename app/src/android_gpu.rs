@@ -65,6 +65,11 @@ unsafe extern "C" {
 }
 
 /// Creates a wgpu Vulkan instance through AdrenoTools' custom-driver path.
+struct LoaderHandles {
+    loader: *mut c_void,
+    adrenotools: *mut c_void,
+}
+
 impl Drop for LoaderHandles {
     fn drop(&mut self) {
         unsafe {
