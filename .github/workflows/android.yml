@@ -8,7 +8,9 @@ on:
     branches: [panvk-integration]
     paths:
       - app/**
+      - crates/launcher/**
       - packaging/android/**
+      - docs/android.md
       - Cargo.toml
       - Cargo.lock
       - .github/workflows/android.yml
