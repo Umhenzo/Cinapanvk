@@ -3,6 +3,8 @@ pub mod args;
 pub mod asset_bindings;
 mod audio;
 mod audio_observations;
+#[cfg(target_os = "android")]
+pub mod android_gpu;
 mod block_entities;
 mod block_selection;
 mod block_use;
