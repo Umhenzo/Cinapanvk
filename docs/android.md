@@ -9,7 +9,7 @@ the app open until setup finishes.
 
 ## Release APKs
 
-Tagged Beta and nightly releases include `Cinnabar-arm64-v8a.apk` and its checksum in
+Tagged Beta and nightly releases include `Cinnapanvk-arm64-v8a.apk` and its checksum in
 `SHA256SUMS.txt`. Download the APK from the release and open it on an arm64 Android 8+ device,
 allowing installation from that download source when Android asks. Release APKs use a persistent
 signing key so later APKs can update the installed app. The desktop updater does not install APKs.
@@ -32,7 +32,7 @@ the Android SDK platform, build-tools and NDK versions pinned there. Then run:
 
 ```sh
 ANDROID_HOME=/path/to/sdk bash packaging/android/build-apk.sh
-adb install target/android/Cinnabar-*-arm64-v8a.apk
+adb install target/android/Cinnapanvk-*-arm64-v8a.apk
 ```
 
 Without `CINNABAR_ANDROID_KEYSTORE` the script signs with a test key in `target/android`. The
