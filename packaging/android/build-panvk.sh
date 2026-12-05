@@ -30,7 +30,7 @@ git -C "$source_dir" submodule update --init --recursive
 cmake -S "$source_dir" -B "$build_dir" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="$abi" \
-    -DANDROID_PLATFORM=29 \
+    -DANDROID_PLATFORM=android-29 \
     -DANDROID_STL=c++_shared \
     -DCMAKE_ANDROID_STL_TYPE=c++_shared \
     -DCMAKE_CXX_STANDARD=20 \
