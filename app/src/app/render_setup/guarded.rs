@@ -134,57 +134,77 @@ pub(super) fn render_plugin(
                                 });
                             instance(backend, &settings, compiler, display)
                         };
-                        let mut instance = create(compiler.clone());
-                        if dxc_failed(backend, &compiler, &instance) {
-                            log(format_args!(
-                                "Renderer could not load DX12 with {compiler:?}; using FXC"
-                            ));
-                            *dx12_shader_compiler.borrow_mut() = wgpu::Dx12Compiler::Fxc;
-                            instance = create(wgpu::Dx12Compiler::Fxc);
-                        }
-                        let mut native =
-                            bevy::tasks::block_on(instance.enumerate_adapters(flags(backend)));
-                        let current = dx12_shader_compiler.borrow().clone();
-                        if let Some(legacy) = render::device_settings::adapter_requiring_fxc(
-                            &current,
-                            native.iter().map(wgpu::Adapter::get_info),
-                        ) {
-                            log(format_args!(
-                                "Renderer DX12 shader compiler: FXC, since {} driver {} loses the device with DXC",
-                                legacy.name, legacy.driver
-                            ));
-                            *dx12_shader_compiler.borrow_mut() = wgpu::Dx12Compiler::Fxc;
-                            instance = create(wgpu::Dx12Compiler::Fxc);
-                            native =
-                                bevy::tasks::block_on(instance.enumerate_adapters(flags(backend)));
-                        }
-                        let mut found = Vec::new();
-                        for adapter in native {
-                            if let Err(error) = meets_requirements(&adapter) {
-                                failures.push(format!(
-                                    "{} ({backend:?}): {error:#}",
-                                    adapter.get_info().name
-                                ));
-                                log(format_args!(
-                                    "Renderer skipping incompatible adapter {:?}: {error:#}",
-                                    adapter.get_info()
-                                ));
-                                continue;
+                        // PanVK is tried before Android's stock Vulkan driver. Keep both
+                        // instances as independent candidates: a driver may enumerate a GPU
+                        // but still fail Cinnabar's capability checks or device creation.
+                        let mut instances = Vec::new();
+                        #[cfg(target_os = "android")]
+                        if backend == Backend::Vulkan && crate::android_gpu::panvk_selected() {
+                            match crate::android_gpu::panvk_instance(&settings) {
+                                Ok(panvk) => {
+                                    log(format_args!("Renderer probing Vulkan through Mesa PanVK"));
+                                    instances.push(panvk);
+                                }
+                                Err(error) => {
+                                    failures.push(format!("Vulkan/PanVK: {error:#}"));
+                                    log(format_args!("Renderer PanVK initialization failed: {error:#}; trying Android's system driver"));
+                                }
                             }
-                            let candidate = Candidate {
-                                backend,
-                                identity: identity(&adapter),
-                                device_type: adapter.get_info().device_type,
-                                native: (instance.clone(), adapter),
-                            };
-                            if eligible(
-                                &candidate,
-                                platform,
-                                requested_name.as_deref(),
-                                software,
-                                explicit,
+                        }
+                        instances.push(create(compiler.clone()));
+
+                        let mut found = Vec::new();
+                        for mut instance in instances {
+                            if dxc_failed(backend, &compiler, &instance) {
+                                log(format_args!(
+                                    "Renderer could not load DX12 with {compiler:?}; using FXC"
+                                ));
+                                *dx12_shader_compiler.borrow_mut() = wgpu::Dx12Compiler::Fxc;
+                                instance = create(wgpu::Dx12Compiler::Fxc);
+                            }
+                            let mut native =
+                                bevy::tasks::block_on(instance.enumerate_adapters(flags(backend)));
+                            let current = dx12_shader_compiler.borrow().clone();
+                            if let Some(legacy) = render::device_settings::adapter_requiring_fxc(
+                                &current,
+                                native.iter().map(wgpu::Adapter::get_info),
                             ) {
-                                found.push(candidate);
+                                log(format_args!(
+                                    "Renderer DX12 shader compiler: FXC, since {} driver {} loses the device with DXC",
+                                    legacy.name, legacy.driver
+                                ));
+                                *dx12_shader_compiler.borrow_mut() = wgpu::Dx12Compiler::Fxc;
+                                instance = create(wgpu::Dx12Compiler::Fxc);
+                                native =
+                                    bevy::tasks::block_on(instance.enumerate_adapters(flags(backend)));
+                            }
+                            for adapter in native {
+                                if let Err(error) = meets_requirements(&adapter) {
+                                    failures.push(format!(
+                                        "{} ({backend:?}): {error:#}",
+                                        adapter.get_info().name
+                                    ));
+                                    log(format_args!(
+                                        "Renderer skipping incompatible adapter {:?}: {error:#}",
+                                        adapter.get_info()
+                                    ));
+                                    continue;
+                                }
+                                let candidate = Candidate {
+                                    backend,
+                                    identity: identity(&adapter),
+                                    device_type: adapter.get_info().device_type,
+                                    native: (instance.clone(), adapter),
+                                };
+                                if eligible(
+                                    &candidate,
+                                    platform,
+                                    requested_name.as_deref(),
+                                    software,
+                                    explicit,
+                                ) {
+                                    found.push(candidate);
+                                }
                             }
                         }
                         Ok(found)
