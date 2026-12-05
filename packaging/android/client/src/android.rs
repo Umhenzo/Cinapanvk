@@ -105,7 +105,14 @@ fn run_client() -> Result<()> {
     let files_dir = app
         .internal_data_path()
         .context("Android reported no private files directory")?;
-    configure_android(layout(&files_dir, &native_library_dir(app)?))?;
+    let native_library_dir = native_library_dir(app)?;
+    let panvk_selected = vulkan_driver_choice(app)? == "panvk";
+    cinnabar::android_gpu::configure(
+        files_dir.clone(),
+        native_library_dir.clone(),
+        panvk_selected,
+    )?;
+    configure_android(layout(&files_dir, &native_library_dir))?;
     cinnabar::startup_feedback::observe(startup_progress, startup_generation);
     if cinnabar::lifecycle::before_run(false)? {
         cinnabar::run(cinnabar::args::ClientArgs {
@@ -136,6 +143,23 @@ fn native_library_dir(app: &AndroidApp) -> Result<PathBuf> {
     );
     let directory: String = env.get_string(&directory)?.into();
     Ok(PathBuf::from(directory))
+}
+
+/// Waits for the launcher's Vulkan-driver selection while the Android UI thread stays responsive.
+fn vulkan_driver_choice(app: &AndroidApp) -> Result<String> {
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }?;
+    let mut env = vm.attach_current_thread_permanently()?;
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr().cast()) };
+    let selected = env
+        .call_method(&activity, "awaitGpuDriverChoice", "()Ljava/lang/String;", &[])?
+        .l()?;
+    anyhow::ensure!(!selected.is_null(), "Android returned an empty Vulkan-driver choice");
+    let selected: String = env.get_string(&JString::from(selected))?.into();
+    anyhow::ensure!(
+        selected == "panvk" || selected == "system",
+        "Android returned an unknown Vulkan-driver choice: {selected}"
+    );
+    Ok(selected)
 }
 
 /// Posts work or content readiness without blocking the activity's UI thread.
