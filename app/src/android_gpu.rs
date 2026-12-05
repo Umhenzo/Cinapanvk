@@ -65,6 +65,15 @@ unsafe extern "C" {
 }
 
 /// Creates a wgpu Vulkan instance through AdrenoTools' custom-driver path.
+impl Drop for LoaderHandles {
+    fn drop(&mut self) {
+        unsafe {
+            if !self.loader.is_null() { libc::dlclose(self.loader); }
+            if !self.adrenotools.is_null() { libc::dlclose(self.adrenotools); }
+        }
+    }
+}
+
 pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> {
     let config = CONFIG
         .get()
@@ -83,6 +92,9 @@ pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> 
     let driver_dir = config.files_dir.join("gpu-drivers").join("panvk");
     fs::create_dir_all(&driver_dir).context("create the private PanVK driver directory")?;
     let driver_path = driver_dir.join(DRIVER_LIBRARY);
+    // The upstream ICD package uses this relative RUNPATH for optional Android stubs.
+    fs::create_dir_all(config.files_dir.join("android_stub"))
+        .context("create PanVK's Android stub search directory")?;
     let bundled_driver = config.native_library_dir.join(DRIVER_LIBRARY);
     let marker = driver_dir.join(".cinnabar-driver-version");
     if !driver_path.is_file()
@@ -116,6 +128,10 @@ pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> 
         );
     }
 
+    let mut handles = LoaderHandles {
+        loader: std::ptr::null_mut(),
+        adrenotools: adrenotools_handle,
+    };
     let open_symbol = unsafe {
         libc::dlsym(
             adrenotools_handle,
@@ -123,7 +139,6 @@ pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> 
         )
     };
     if open_symbol.is_null() {
-        unsafe { libc::dlclose(adrenotools_handle) };
         bail!("libadrenotools.so does not export adrenotools_open_libvulkan");
     }
     let open_libvulkan: OpenLibVulkan = unsafe { std::mem::transmute(open_symbol) };
@@ -143,19 +158,17 @@ pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> 
         )
     };
     if loader_handle.is_null() {
-        let error = dynamic_linker_error();
-        unsafe { libc::dlclose(adrenotools_handle) };
-        bail!("AdrenoTools could not open the PanVK Vulkan loader: {error}");
+        bail!(
+            "AdrenoTools could not open the PanVK Vulkan loader: {}",
+            dynamic_linker_error()
+        );
     }
+    handles.loader = loader_handle;
 
     let get_instance_proc_addr = unsafe {
         libc::dlsym(loader_handle, c"vkGetInstanceProcAddr".as_ptr())
     };
     if get_instance_proc_addr.is_null() {
-        unsafe {
-            libc::dlclose(loader_handle);
-            libc::dlclose(adrenotools_handle);
-        }
         bail!("the AdrenoTools Vulkan loader does not export vkGetInstanceProcAddr");
     }
 
@@ -197,8 +210,10 @@ pub(crate) fn panvk_instance(settings: &WgpuSettings) -> Result<wgpu::Instance> 
     let raw_instance = unsafe { entry.create_instance(&create_info, None) }
         .context("create the PanVK Vulkan instance")?;
 
-    let loader_handle_address = loader_handle as usize;
-    let adrenotools_handle_address = adrenotools_handle as usize;
+    let loader_handle_address = handles.loader as usize;
+    let adrenotools_handle_address = handles.adrenotools as usize;
+    handles.loader = std::ptr::null_mut();
+    handles.adrenotools = std::ptr::null_mut();
     let drop_callback: wgpu::hal::DropCallback = Box::new(move || unsafe {
         // The HAL instance and its Entry are destroyed before this callback.
         libc::dlclose(loader_handle_address as *mut c_void);
