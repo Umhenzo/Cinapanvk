@@ -40,6 +40,24 @@ Android CI workflow builds a test APK for pull requests that change `packaging/a
 release workflow, every six hours and on manual runs, and attaches it to the run. Each run uses its own key, so
 uninstall an earlier build (which clears its data) before installing a newer one.
 
+## Vulkan drivers (PanVK experimental)
+
+The Android APK includes the Mesa PanVK 26.3.0-devel driver package (package build 26.3.1)
+and AdrenoTools loader hooks for ARM64. At launch, choose **Mesa PanVK (experimental)** or
+**Android system driver**. The selected choice is remembered and shown again at the next launch.
+
+PanVK requires Android API 29 or newer and a compatible Mali GPU using the `mali_kbase`
+kernel driver. PanVK support for Mali-G57 is experimental; a successful APK build does not
+prove that the driver works on a particular phone. Cinnabar tries PanVK first and keeps the
+Android system Vulkan driver as a fallback if PanVK cannot initialize, enumerate an adapter,
+meet renderer requirements or create a device. A later crash after renderer startup cannot be
+recovered by this fallback.
+
+The APK build downloads the pinned PanVK archive and builds AdrenoTools plus its linker
+namespace hooks from pinned source revisions. Both downloads are checked with SHA-256 before
+they are packaged. The driver is copied into app-private storage at startup; no root access is
+required. The system-driver option avoids loading the PanVK libraries.
+
 ## Local terrain checks
 
 Run the headless terrain pixel tests on a development machine with a native graphics adapter:
